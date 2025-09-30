@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biến Hình Ảnh Trung Thu bằng AI</title>
+    <!-- Tải Tailwind CSS từ CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- PWA Manifest & Theme -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#dc2626"/>
+    <link rel="apple-touch-icon" href="/icon-192.png">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            padding: 1rem;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 2rem auto;
+            background-color: white;
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            position: relative; /* Added for positioning the music button */
+        }
+        .image-display-box {
+            min-height: 300px;
+            max-height: 60vh;
+            width: 100%;
+            background-color: #e5e7eb;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            border: 2px solid #9ca3af;
+        }
+        .image-display-box img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 6px;
+        }
+        .preset-button.selected {
+            box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.5), 0 2px 4px -2px rgba(239, 68, 68, 0.5);
+            transform: scale(1.05);
+        }
+        /* Animation for the generated image */
+        @keyframes fadeInZoom {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        .animated-result {
+            animation: fadeInZoom 0.8s ease-out forwards;
+        }
+        /* New animation for swaying lanterns effect */
+        @keyframes lanternGlow {
+            0%, 100% {
+                filter: brightness(1.0);
+                transform: rotate(-0.15deg);
+            }
+            50% {
+                filter: brightness(1.04);
+                transform: rotate(0.15deg);
+            }
+        }
+        .swaying-lanterns {
+            /* Combine with a subtle glow for a more magical effect */
+            animation: lanternGlow 7s ease-in-out infinite alternate;
+        }
+    </style>
+<script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.21.0"
+  }
+}
+</script>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+
+<div class="container">
+    <!-- Music Control Area -->
+    <div class="absolute top-4 right-4 flex items-center gap-2 z-10">
+        <select id="musicSelect" class="bg-white rounded-full shadow-md py-2 pl-3 pr-8 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-400 appearance-none cursor-pointer">
+            <!-- Music options will be dynamically inserted here -->
+        </select>
+        <button id="musicControlBtn" title="Play/Pause Music" class="bg-white p-2 rounded-full shadow-md hover:bg-gray-100 transition-transform transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-red-400">
+            <svg id="playIcon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <svg id="pauseIcon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-500 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        </button>
+    </div>
+
+
+    <h1 class="text-3xl font-extrabold text-center text-red-600 mb-4">
+        Biến Hình Ảnh Trung Thu bằng AI ✨
+    </h1>
+    <p class="text-center text-gray-500 mb-6">
+        Tải ảnh chân dung lên, và AI sẽ biến bạn thành người trong khung cảnh Trung Thu cổ điển!
+    </p>
+
+    <!-- KHU VỰC CHỌN PRESET -->
+    <h2 class="text-xl font-bold text-gray-800 mb-3 text-center">
+        1. Chọn Phong Cách Biến Hình
+    </h2>
+    <div id="presetOptions" class="flex flex-wrap justify-center gap-3 p-4 bg-yellow-50 rounded-lg shadow-inner mb-6">
+        <!-- Preset buttons will be dynamically inserted here -->
+    </div>
+    <!-- END KHU VỰC CHỌN PRESET -->
+
+    <!-- KHU VỰC PROMPT TÙY CHỈNH -->
+    <div id="customPromptContainer" class="hidden mb-6">
+        <h3 class="text-lg font-semibold text-gray-700 mb-2 text-center">...Hoặc Nhập Yêu Cầu Của Bạn</h3>
+        <textarea id="customPromptInput" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-red-400 focus:border-transparent transition" rows="3" placeholder="Ví dụ: Biến tôi thành chú Cuội ngồi dưới gốc cây đa, nền là cung trăng..."></textarea>
+    </div>
+    <!-- END KHU VỰC PROMPT TÙY CHỈNH -->
+
+
+    <!-- Khu vực Tải Ảnh -->
+    <h2 class="text-xl font-bold text-gray-800 mb-3 text-center">
+        2. Tải Ảnh & Biến Hình
+    </h2>
+    <div class="mb-6 flex justify-center flex-col sm:flex-row gap-4 items-center">
+        <label for="imageUpload" class="cursor-pointer bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg transition duration-200 w-full sm:w-auto text-center">
+            Tải Ảnh Chân Dung Lên
+        </label>
+        <input type="file" id="imageUpload" accept="image/*" class="hidden">
+        
+        <button id="generateBtn" disabled 
+            class="bg-pink-500 text-white font-bold py-3 px-8 rounded-full shadow-xl transition duration-200 
+                   hover:bg-pink-600 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto">
+            Biến Hình Ảnh Trung Thu ✨
+        </button>
+    </div>
+
+    <!-- Khu vực Hiển thị Ảnh -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <div>
+            <h2 class="text-lg font-semibold text-gray-700 mb-2 text-center">Ảnh Gốc</h2>
+            <div id="originalImageContainer" class="image-display-box">
+                <p class="text-gray-500">Chưa có ảnh được tải lên</p>
+            </div>
+        </div>
+        <div>
+            <h2 class="text-lg font-semibold text-gray-700 mb-2 text-center">Ảnh AI Đã Biến Hình</h2>
+            <div id="generatedImageContainer" class="image-display-box">
+                <div id="loadingIndicator" class="hidden flex-col items-center">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-red-500 mb-2"></div>
+                    <p id="loadingMessage" class="text-red-500 text-sm text-center px-2">AI đang biến hình...</p>
+                </div>
+                <img id="generatedImageDisplay" src="" alt="Ảnh AI Đã Chỉnh Sửa" class="hidden">
+                <p id="generatedPlaceholder" class="text-gray-500">Kết quả sẽ hiển thị ở đây</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Khu vực Tải Về -->
+    <div class="flex justify-center">
+        <button id="downloadBtn" disabled 
+            class="bg-green-500 text-white font-bold py-3 px-8 rounded-full shadow-xl transition duration-200 
+                   hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed">
+            Tải Ảnh AI Về (PNG)
+        </button>
+    </div>
+
+    <div id="errorMessage" class="hidden mt-4 p-4 bg-red-100 text-red-700 rounded-lg"></div>
+
+</div>
+
+<!-- Audio element for background music -->
+<audio id="backgroundMusic" loop>
+    Trình duyệt của bạn không hỗ trợ phát nhạc.
+</audio>
+
+<script type="module" src="https://esm.run/@google/genai"></script>
+<script type="module" src="index.tsx"></script>
+
+<script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/service-worker.js')
+          .then(registration => {
+            console.log('ServiceWorker registration successful with scope: ', registration.scope);
+          })
+          .catch(error => {
+            console.log('ServiceWorker registration failed: ', error);
+          });
+      });
+    }
+</script>
+
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
